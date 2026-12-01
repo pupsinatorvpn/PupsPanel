@@ -2,13 +2,13 @@
 set -eu
 umask 077
 export GOMEMLIMIT=48MiB GOGC=50
-VERSION=0.8.6
+VERSION=0.8.7
 REPO=pupsinatorvpn/PupsPanel
 MIRROR=https://download.pupsinator.ru
 CORE_VERSION=0.10.1
 CORE_FAMILY=Xray-rust
 CORE_ASSET_PREFIX=pupspanel-core
-PAYLOAD_SHA=54a8bd99a9a95c995c2803187a4ad971694db7802fee32b76f99dee0c51832f3
+PAYLOAD_SHA=2ecc6836857ee01e1388d8944a278aaf8c60f6b96542162f241ec2b595108038
 error() { echo "PupsPanel: $*" >&2; exit 1; }
 [ "$(id -u)" = 0 ] || error 'Запустите установщик от root на роутере.'
 [ -f /etc/openwrt_release ] || error 'Требуется OpenWrt.'
@@ -22,9 +22,15 @@ case "$(uname -m)" in
  x86_64|amd64) CORE_ARCH=amd64; CORE_SHA=0000000000000000000000000000000000000000000000000000000000000000; CORE_GZIP_SHA=0000000000000000000000000000000000000000000000000000000000000000 ;;
  mips|mipsel|mipsle)
   package_arch=$(apk --print-arch 2>/dev/null || opkg print-architecture 2>/dev/null || true)
-  case "$package_arch" in *mipsel*|*mipsle*) CORE_ARCH=mipsel; CORE_SHA=5058314c99ec5fc4896b5c7bc55e1b3f7752e754c9df95f8244dab3a4dd8e052; CORE_GZIP_SHA=28d74908e11c46f6dd008512ba5ba946cdc02792251defeda69751190eac83c8;; *) error 'Не подтверждена little-endian архитектура MIPS. Установка остановлена.';; esac
-  if [ "$CORE_FAMILY" = Xray-rust ] && [ 1 = 1 ]; then
-   case "$package_arch" in mipsel_24kc|*" mipsel_24kc "*) ;; *) error 'Сборка MIPS подготовлена для OpenWrt mipsel_24kc.';; esac
+  case "$package_arch" in *mipsel*|*mipsle*) CORE_ARCH=mipsel; CORE_SHA=2d18f0a9932a736424175d7c967051acbb687bdc82d04fdef1329c26353f19b1; CORE_GZIP_SHA=e7832d8547af675b37514c66c4e6d59bc868ec3023bb6c54af44ae173cd5164a;; *) error 'Не подтверждена little-endian архитектура MIPS. Установка остановлена.';; esac
+  if [ 1 = 1 ]; then
+   case "$package_arch" in
+    mipsel_24kc|*" mipsel_24kc "*) ;;
+    mipsel|mipsle) [ "${DISTRIB_ARCH:-}" = mipsel_24kc ] || error 'Сборка MIPS подготовлена для OpenWrt mipsel_24kc.';;
+    *) error 'Сборка MIPS подготовлена для OpenWrt mipsel_24kc.';;
+   esac
+  fi
+  if [ "$CORE_FAMILY" = Xray-rust ] && [ 0 = 1 ]; then
    CORE_FAMILY=Xray
    CORE_VERSION=26.11.9
    CORE_ASSET_PREFIX=pupsinator-xray
@@ -140,9 +146,12 @@ done
 # and every file outside the reviewed UI/control set match.
 keep_engine=0
 running_pid=''
-installed_version=$(tr -d '\r\n' </etc/pupsinator/version 2>/dev/null || true)
+installed_version=''
+if [ -r /etc/pupsinator/version ]; then
+ installed_version=$(tr -d '\r\n' </etc/pupsinator/version)
+fi
 keep_transition=0
-case "$installed_version:$VERSION" in 0.8.5:0.8.6) keep_transition=1 ;; esac
+case "$installed_version:$VERSION" in 0.8.5:0.8.6|0.8.6:0.8.7) keep_transition=1 ;; esac
 if [ "$keep_transition" = 1 ] && [ "$core_new" = 0 ] && [ -e /tmp/pupsinator/active ]; then
  running_pid=$(cat /tmp/pupsinator/engine-ready 2>/dev/null || true)
  case "$running_pid" in ''|*[!0-9]*) ;; *) if kill -0 "$running_pid" 2>/dev/null; then keep_engine=1; fi ;; esac
@@ -151,7 +160,7 @@ if [ "$keep_transition" = 1 ] && [ "$core_new" = 0 ] && [ -e /tmp/pupsinator/act
  done
  while IFS= read -r file; do
   case "$file" in
-   */|etc/pupsinator/version|usr/lib/pupsinator/control.sh|usr/lib/pupsinator/engine-sync.sh|usr/lib/pupsinator/health.sh|usr/lib/pupsinator/probe-once.sh|usr/share/rpcd/ucode/pupsinator|www/luci-static/resources/view/pupsinator060.js|www/pupsinator/console.html|www/pupsinator/console.js|www/pupsinator/console.css|www/pupsinator/ping-modes.js|usr/lib/pupsinator/lists.uc|www/pupsinator/list-layout.js|www/pupsinator/list-layout.css|www/pupsinator/coverage-model.js|www/pupsinator/smart-lists.js|www/pupsinator/data/catalog.js|www/pupsinator/data/catalog.json|www/pupsinator/redesign.css|www/pupsinator/enhancements.js|usr/lib/pupsinator/app.uc|usr/lib/pupsinator/device-policy.sh|usr/share/pupsinator/licenses/Xray-Go-MPL-2.0.txt|usr/share/pupsinator/runtime-files.txt) continue ;;
+   */|etc/pupsinator/version|usr/lib/pupsinator/control.sh|usr/lib/pupsinator/engine-sync.sh|usr/lib/pupsinator/health.sh|usr/lib/pupsinator/probe-once.sh|usr/share/rpcd/ucode/pupsinator|www/luci-static/resources/view/pupsinator060.js|www/pupsinator/console.html|www/pupsinator/console.js|www/pupsinator/console.css|www/pupsinator/ping-modes.js|usr/lib/pupsinator/lists.uc|www/pupsinator/list-layout.js|www/pupsinator/list-layout.css|www/pupsinator/coverage-model.js|www/pupsinator/smart-lists.js|www/pupsinator/data/catalog.js|www/pupsinator/data/catalog.json|www/pupsinator/redesign.css|www/pupsinator/enhancements.js|usr/lib/pupsinator/app.uc|usr/lib/pupsinator/device-policy.sh|usr/share/pupsinator/licenses/Xray-Go-MPL-2.0.txt|usr/share/pupsinator/licenses/portable-atomic-MIT.txt|usr/share/pupsinator/runtime-files.txt) continue ;;
   esac
   if ! cmp -s "$stage/filesystem/$file" "/$file"; then keep_engine=0; break; fi
  done < "$stage/files"
@@ -322,10 +331,18 @@ if [ -e "$backup/was-active" ]; then
  touch /etc/pupsinator/enabled
 fi
 ucode -c -o "$stage/rpc.ucb" /usr/share/rpcd/ucode/pupsinator
-/etc/init.d/rpcd reload
-sleep 2
-if ! ubus call pupsinator monitor >/dev/null 2>&1; then /etc/init.d/rpcd restart; sleep 2; fi
-ubus call pupsinator monitor >/dev/null 2>&1 || error 'Интерфейс новой версии не запустился. Восстанавливаю предыдущую.'
+panel_rpc_ready() {
+ for attempt in 1 2 3 4 5 6 7 8 9 10 11 12; do
+  if ubus -t 3 call pupsinator monitor >/dev/null 2>&1; then return 0; fi
+  sleep 1
+ done
+ return 1
+}
+/etc/init.d/rpcd reload >/dev/null 2>&1 || true
+if ! panel_rpc_ready; then
+ /etc/init.d/rpcd restart
+ panel_rpc_ready || error 'Интерфейс новой версии не запустился. Восстанавливаю предыдущую.'
+fi
 [ ! -x /etc/init.d/pupspanel-recover ] || { /etc/init.d/pupspanel-recover disable; rm -f /etc/init.d/pupspanel-recover; }
 /etc/init.d/pupspanel-rollback disable
 rm -f /etc/pupsinator-rollback/active /usr/bin/pupsinator-xray.previous
