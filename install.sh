@@ -2,13 +2,13 @@
 set -eu
 umask 077
 export GOMEMLIMIT=48MiB GOGC=50
-VERSION=0.8.7
+VERSION=0.8.8
 REPO=pupsinatorvpn/PupsPanel
 MIRROR=https://download.pupsinator.ru
 CORE_VERSION=0.10.1
 CORE_FAMILY=Xray-rust
 CORE_ASSET_PREFIX=pupspanel-core
-PAYLOAD_SHA=2ecc6836857ee01e1388d8944a278aaf8c60f6b96542162f241ec2b595108038
+PAYLOAD_SHA=0b03017e54c960ff44cd248fea62db523333d03a2401893522ce5a61d915e8c9
 error() { echo "PupsPanel: $*" >&2; exit 1; }
 [ "$(id -u)" = 0 ] || error 'Запустите установщик от root на роутере.'
 [ -f /etc/openwrt_release ] || error 'Требуется OpenWrt.'
@@ -151,7 +151,7 @@ if [ -r /etc/pupsinator/version ]; then
  installed_version=$(tr -d '\r\n' </etc/pupsinator/version)
 fi
 keep_transition=0
-case "$installed_version:$VERSION" in 0.8.5:0.8.6|0.8.6:0.8.7) keep_transition=1 ;; esac
+case "$installed_version:$VERSION" in 0.8.5:0.8.6|0.8.6:0.8.7|0.8.7:0.8.8) keep_transition=1 ;; esac
 if [ "$keep_transition" = 1 ] && [ "$core_new" = 0 ] && [ -e /tmp/pupsinator/active ]; then
  running_pid=$(cat /tmp/pupsinator/engine-ready 2>/dev/null || true)
  case "$running_pid" in ''|*[!0-9]*) ;; *) if kill -0 "$running_pid" 2>/dev/null; then keep_engine=1; fi ;; esac
