@@ -2,13 +2,13 @@
 set -eu
 umask 077
 export GOMEMLIMIT=48MiB GOGC=50
-VERSION=0.8.5
+VERSION=0.8.6
 REPO=pupsinatorvpn/PupsPanel
 MIRROR=https://download.pupsinator.ru
 CORE_VERSION=0.10.1
 CORE_FAMILY=Xray-rust
 CORE_ASSET_PREFIX=pupspanel-core
-PAYLOAD_SHA=3da420d5e724d004f0deec00539b0b3eba2bce8bae4a276335eab62f4e22ba79
+PAYLOAD_SHA=54a8bd99a9a95c995c2803187a4ad971694db7802fee32b76f99dee0c51832f3
 error() { echo "PupsPanel: $*" >&2; exit 1; }
 [ "$(id -u)" = 0 ] || error 'Запустите установщик от root на роутере.'
 [ -f /etc/openwrt_release ] || error 'Требуется OpenWrt.'
@@ -17,22 +17,26 @@ for owned in /etc/pupsinator /etc/pupsinator-rollback /etc/pupspanel-core-rollba
 done
 . /etc/openwrt_release
 case "$DISTRIB_RELEASE" in 24.10.*|25.12.*) ;; *) error 'Требуется OpenWrt 24.10 или 25.12.';; esac
-if [ "$CORE_FAMILY" = Xray-rust ]; then
- case "$(uname -m)" in aarch64|arm64) ;; *) error 'Проверенная сборка Rust пока только для ARM64.';; esac
-fi
 case "$(uname -m)" in
  aarch64|arm64) CORE_ARCH=arm64; CORE_SHA=762d92c929d6982c275f2928ff512ae76e43973b4456ef8e3a1ae16af86affe4; CORE_GZIP_SHA=c4509b28a87bc1d8530148d797ebccb7184ee922dc430f08deac27bc71288e05 ;;
  x86_64|amd64) CORE_ARCH=amd64; CORE_SHA=0000000000000000000000000000000000000000000000000000000000000000; CORE_GZIP_SHA=0000000000000000000000000000000000000000000000000000000000000000 ;;
  mips|mipsel|mipsle)
   package_arch=$(apk --print-arch 2>/dev/null || opkg print-architecture 2>/dev/null || true)
-  case "$package_arch" in *mipsel*|*mipsle*) CORE_ARCH=mipsel; CORE_SHA=0000000000000000000000000000000000000000000000000000000000000000; CORE_GZIP_SHA=0000000000000000000000000000000000000000000000000000000000000000;; *) error 'Не подтверждена little-endian архитектура MIPS. Установка остановлена.';; esac
+  case "$package_arch" in *mipsel*|*mipsle*) CORE_ARCH=mipsel; CORE_SHA=5058314c99ec5fc4896b5c7bc55e1b3f7752e754c9df95f8244dab3a4dd8e052; CORE_GZIP_SHA=28d74908e11c46f6dd008512ba5ba946cdc02792251defeda69751190eac83c8;; *) error 'Не подтверждена little-endian архитектура MIPS. Установка остановлена.';; esac
+  if [ "$CORE_FAMILY" = Xray-rust ] && [ 1 = 1 ]; then
+   case "$package_arch" in mipsel_24kc|*" mipsel_24kc "*) ;; *) error 'Сборка MIPS подготовлена для OpenWrt mipsel_24kc.';; esac
+   CORE_FAMILY=Xray
+   CORE_VERSION=26.11.9
+   CORE_ASSET_PREFIX=pupsinator-xray
+  fi
  ;;
  *) error 'Архитектура пока не поддерживается. Установка не начата.';;
 esac
+case "$CORE_SHA" in 0000000000000000000000000000000000000000000000000000000000000000) error 'В этом выпуске нет ядра для архитектуры роутера.';; esac
 memory=$(awk '/MemTotal:/ {print $2}' /proc/meminfo)
 [ "$memory" -ge 110000 ] || error 'Нужно не менее 128 МБ установленной RAM; рекомендуется 256 МБ.'
 [ "$memory" -ge 180000 ] || export GOMEMLIMIT=32MiB
-if [ "${1:-}" = --check ]; then echo "Поддерживаемая платформа: OpenWrt $DISTRIB_RELEASE / $(uname -m), RAM проверена. Место, зависимости и конфликты проверяются при установке. Установка не выполнялась."; exit 0; fi
+if [ "${1:-}" = --check ]; then echo "Поддерживаемая платформа: OpenWrt $DISTRIB_RELEASE / $CORE_ARCH, ядро $CORE_FAMILY $CORE_VERSION. RAM проверена. Место, зависимости и конфликты проверяются при установке. Установка не выполнялась."; exit 0; fi
 if [ -e /tmp/pupsinator/busy ] && [ "${PUPS_IN_APP_UPDATE:-0}" != 1 ]; then error 'Сначала дождитесь завершения текущей операции PupsPanel.'; fi
 mkdir /tmp/pupsinator-installer.lock 2>/dev/null || error 'Другая установка уже выполняется.'
 if [ ! -e /etc/pupsinator-rollback/active ]; then
@@ -138,7 +142,7 @@ keep_engine=0
 running_pid=''
 installed_version=$(tr -d '\r\n' </etc/pupsinator/version 2>/dev/null || true)
 keep_transition=0
-case "$installed_version:$VERSION" in 0.8.2:0.8.5|0.8.4:0.8.5) keep_transition=1 ;; esac
+case "$installed_version:$VERSION" in 0.8.5:0.8.6) keep_transition=1 ;; esac
 if [ "$keep_transition" = 1 ] && [ "$core_new" = 0 ] && [ -e /tmp/pupsinator/active ]; then
  running_pid=$(cat /tmp/pupsinator/engine-ready 2>/dev/null || true)
  case "$running_pid" in ''|*[!0-9]*) ;; *) if kill -0 "$running_pid" 2>/dev/null; then keep_engine=1; fi ;; esac
@@ -147,7 +151,7 @@ if [ "$keep_transition" = 1 ] && [ "$core_new" = 0 ] && [ -e /tmp/pupsinator/act
  done
  while IFS= read -r file; do
   case "$file" in
-   */|etc/pupsinator/version|usr/lib/pupsinator/control.sh|usr/lib/pupsinator/engine-sync.sh|usr/lib/pupsinator/health.sh|usr/lib/pupsinator/probe-once.sh|usr/share/rpcd/ucode/pupsinator|www/luci-static/resources/view/pupsinator060.js|www/pupsinator/console.html|www/pupsinator/console.js|www/pupsinator/console.css|www/pupsinator/ping-modes.js|usr/lib/pupsinator/lists.uc|www/pupsinator/list-layout.js|www/pupsinator/list-layout.css|www/pupsinator/coverage-model.js|www/pupsinator/smart-lists.js|www/pupsinator/data/catalog.js|www/pupsinator/data/catalog.json|www/pupsinator/redesign.css|www/pupsinator/enhancements.js|usr/lib/pupsinator/app.uc|usr/lib/pupsinator/device-policy.sh) continue ;;
+   */|etc/pupsinator/version|usr/lib/pupsinator/control.sh|usr/lib/pupsinator/engine-sync.sh|usr/lib/pupsinator/health.sh|usr/lib/pupsinator/probe-once.sh|usr/share/rpcd/ucode/pupsinator|www/luci-static/resources/view/pupsinator060.js|www/pupsinator/console.html|www/pupsinator/console.js|www/pupsinator/console.css|www/pupsinator/ping-modes.js|usr/lib/pupsinator/lists.uc|www/pupsinator/list-layout.js|www/pupsinator/list-layout.css|www/pupsinator/coverage-model.js|www/pupsinator/smart-lists.js|www/pupsinator/data/catalog.js|www/pupsinator/data/catalog.json|www/pupsinator/redesign.css|www/pupsinator/enhancements.js|usr/lib/pupsinator/app.uc|usr/lib/pupsinator/device-policy.sh|usr/share/pupsinator/licenses/Xray-Go-MPL-2.0.txt|usr/share/pupsinator/runtime-files.txt) continue ;;
   esac
   if ! cmp -s "$stage/filesystem/$file" "/$file"; then keep_engine=0; break; fi
  done < "$stage/files"
